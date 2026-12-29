@@ -27,13 +27,11 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore, collection, doc, addDoc, onSnapshot } from 'firebase/firestore';
 
-// --- KONFIGURACJA FIREBASE ---
-const firebaseConfig = JSON.parse(
-  typeof __firebase_config !== "undefined" ? __firebase_config : "{}"
-);
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+// --- KONFIGURACJA FIREBASE (TYMCZASOWO WYŁĄCZONA DLA VERCEL) ---
+const firebaseConfig = null;
+const app = null;
+const auth = null;
+const db = null;
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'projekt-progres-fbw';
 
 // --- DANE TRENINGOWE (MEZOCYKL 2) ---

@@ -8,111 +8,182 @@ import {
   CheckCircle2,
   AlertTriangle,
   RotateCcw,
+  Timer,
+  Play,
+  Pause,
+  Plus,
+  Trash2,
+  SlidersHorizontal,
 } from 'lucide-react';
 
-const STORAGE_KEY = 'projekt_progres_fbw_v1';
+const STORAGE_KEY = 'projekt_progres_fbw_v2';
 
 const DEFAULT_PLANS = {
   A: [
-    { id: 'a1', name: 'Przysiad ze sztangą', sets: 3, minReps: 6, maxReps: 8, targetWeight: 80 },
-    { id: 'a2', name: 'Wyciskanie leżąc', sets: 3, minReps: 6, maxReps: 10, targetWeight: 70 },
-    { id: 'a3', name: 'Wiosłowanie sztangą', sets: 3, minReps: 8, maxReps: 10, targetWeight: 65 },
+    { id: 'a1', name: 'Przysiad ze sztangą', sets: 3, minReps: 6, maxReps: 8, targetWeight: 80, restSec: 150 },
+    { id: 'a2', name: 'Wyciskanie sztangi płasko', sets: 3, minReps: 6, maxReps: 10, targetWeight: 70, restSec: 150 },
+    { id: 'a3', name: 'Wiosłowanie sztangą w opadzie', sets: 3, minReps: 8, maxReps: 10, targetWeight: 65, restSec: 120 },
+    { id: 'a4', name: 'Rumuński martwy ciąg (RDL)', sets: 3, minReps: 8, maxReps: 10, targetWeight: 85, restSec: 120 },
+    { id: 'a5', name: 'Wznosy bokiem z hantlami', sets: 4, minReps: 12, maxReps: 15, targetWeight: 10, restSec: 75 },
+    { id: 'a6', name: 'Triceps na wyciągu / pompki', sets: 3, minReps: 10, maxReps: 14, targetWeight: 25, restSec: 75 },
   ],
   B: [
-    { id: 'b1', name: 'Rumuński martwy ciąg', sets: 3, minReps: 8, maxReps: 10, targetWeight: 90 },
-    { id: 'b2', name: 'OHP (wyciskanie żołnierskie)', sets: 3, minReps: 6, maxReps: 10, targetWeight: 45 },
-    { id: 'b3', name: 'Ściąganie drążka / podciąganie', sets: 3, minReps: 8, maxReps: 12, targetWeight: 0 },
+    { id: 'b1', name: 'Bułgarskie przysiady / suwnica', sets: 3, minReps: 8, maxReps: 10, targetWeight: 50, restSec: 120 },
+    { id: 'b2', name: 'Wyciskanie na maszynie (klatka)', sets: 3, minReps: 8, maxReps: 12, targetWeight: 65, restSec: 120 },
+    { id: 'b3', name: 'Ściąganie drążka / podciąganie', sets: 3, minReps: 8, maxReps: 12, targetWeight: 55, restSec: 120 },
+    { id: 'b4', name: 'OHP (wyciskanie żołnierskie)', sets: 3, minReps: 6, maxReps: 10, targetWeight: 45, restSec: 120 },
+    { id: 'b5', name: 'Uginanie nóg leżąc / siedząc', sets: 3, minReps: 10, maxReps: 14, targetWeight: 45, restSec: 90 },
+    { id: 'b6', name: 'Biceps z hantlami / sztangą', sets: 3, minReps: 10, maxReps: 14, targetWeight: 14, restSec: 75 },
   ],
 };
 
-function loadInitialState() {
+function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { sessions: [], measurements: [] };
+    if (!raw) return { plans: DEFAULT_PLANS, sessions: [], measurements: [] };
     const parsed = JSON.parse(raw);
     return {
+      plans: parsed.plans?.A && parsed.plans?.B ? parsed.plans : DEFAULT_PLANS,
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
     };
   } catch {
-    return { sessions: [], measurements: [] };
+    return { plans: DEFAULT_PLANS, sessions: [], measurements: [] };
   }
 }
 
 export default function App() {
   const [tab, setTab] = useState('workout');
   const [planKey, setPlanKey] = useState('A');
-  const [data, setData] = useState(loadInitialState);
+  const [state, setState] = useState(loadState);
 
-  const [draftReps, setDraftReps] = useState({});
   const [draftWeight, setDraftWeight] = useState({});
+  const [draftReps, setDraftReps] = useState({});
+  const [doneMap, setDoneMap] = useState({});
+
+  const [timerSec, setTimerSec] = useState(120);
+  const [timerRunning, setTimerRunning] = useState(false);
+
   const [weightKg, setWeightKg] = useState('');
   const [waistCm, setWaistCm] = useState('');
   const [goalMode, setGoalMode] = useState('recomp');
 
+  const [newExName, setNewExName] = useState('');
+  const [newExWeight, setNewExWeight] = useState('30');
+  const [toast, setToast] = useState('');
+
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch {
-      // Ignoruj błędy limitu pamięci przeglądarki
-    }
-  }, [data]);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {}
+  }, [state]);
 
-  const exercises = DEFAULT_PLANS[planKey];
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = setInterval(() => {
+      setTimerSec((s) => {
+        if (s <= 1) {
+          setTimerRunning(false);
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [timerRunning]);
 
-  const lastSessionByExercise = useMemo(() => {
+  function notify(msg) {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2500);
+  }
+
+  const exercises = state.plans[planKey] || [];
+
+  const lastByExercise = useMemo(() => {
     const map = {};
-    for (const session of data.sessions) {
-      for (const item of session.entries || []) {
+    for (const s of state.sessions) {
+      for (const item of s.entries || []) {
         if (!map[item.id]) map[item.id] = item;
       }
     }
     return map;
-  }, [data.sessions]);
+  }, [state.sessions]);
 
   function getSuggestion(ex) {
-    const prev = lastSessionByExercise[ex.id];
+    const prev = lastByExercise[ex.id];
     if (!prev) return { weight: ex.targetWeight, note: 'Start bazowy' };
     if (prev.reps >= ex.maxReps) {
       return {
         weight: Number((prev.weight + 2.5).toFixed(1)),
-        note: `Double progression: było ${prev.reps} powt. -> +2.5 kg`,
+        note: `Progres: było ${prev.reps} powt. → +2.5 kg`,
       };
     }
-    return { weight: prev.weight, note: `Zbieraj powtórzenia do ${ex.maxReps}` };
+    return { weight: prev.weight, note: `Cel: dobić do ${ex.maxReps} powt.` };
   }
 
   function isPlateau(exId) {
-    const history = data.sessions
+    const hist = state.sessions
       .flatMap((s) => s.entries || [])
       .filter((e) => e.id === exId)
       .slice(0, 3);
-    if (history.length < 3) return false;
-    return history.every((h) => h.weight === history[0].weight && h.reps <= history[0].reps);
+    if (hist.length < 3) return false;
+    return hist.every((h) => h.weight === hist[0].weight && h.reps <= hist[0].reps);
+  }
+
+  function startRest(seconds) {
+    setTimerSec(seconds || 120);
+    setTimerRunning(true);
   }
 
   function saveWorkout(e) {
     e.preventDefault();
     const entries = exercises.map((ex) => {
-      const suggestion = getSuggestion(ex);
-      const weight = Number(draftWeight[ex.id] ?? suggestion.weight);
-      const reps = Number(draftReps[ex.id] ?? ex.minReps);
+      const sug = getSuggestion(ex);
+      const weight = Number(draftWeight[ex.id] !== '' && draftWeight[ex.id] !== undefined ? draftWeight[ex.id] : sug.weight);
+      const reps = Number(draftReps[ex.id] !== '' && draftReps[ex.id] !== undefined ? draftReps[ex.id] : ex.minReps);
       return { id: ex.id, name: ex.name, weight, reps };
     });
 
-    const newSession = {
+    const session = {
       id: String(Date.now()),
       date: new Date().toISOString().slice(0, 10),
       plan: planKey,
       entries,
     };
 
-    setData((prev) => ({
-      ...prev,
-      sessions: [newSession, ...prev.sessions],
-    }));
-    setDraftReps({});
+    setState((prev) => ({ ...prev, sessions: [session, ...prev.sessions] }));
     setDraftWeight({});
+    setDraftReps({});
+    setDoneMap({});
+    setTimerRunning(false);
+    notify(`Zapisano trening Plan ${planKey}`);
+  }
+
+  function addExercise(e) {
+    e.preventDefault();
+    if (!newExName.trim()) return;
+    const item = {
+      id: `${planKey.toLowerCase()}_${Date.now()}`,
+      name: newExName.trim(),
+      sets: 3,
+      minReps: 8,
+      maxReps: 12,
+      targetWeight: Number(newExWeight) || 0,
+      restSec: 120,
+    };
+    setState((prev) => ({
+      ...prev,
+      plans: { ...prev.plans, [planKey]: [...prev.plans[planKey], item] },
+    }));
+    setNewExName('');
+    notify('Dodano ćwiczenie');
+  }
+
+  function removeExercise(id) {
+    setState((prev) => ({
+      ...prev,
+      plans: { ...prev.plans, [planKey]: prev.plans[planKey].filter((x) => x.id !== id) },
+    }));
   }
 
   function saveMeasurement(e) {
@@ -125,16 +196,14 @@ export default function App() {
       waist: waistCm ? Number(waistCm) : null,
       goalMode,
     };
-    setData((prev) => ({
-      ...prev,
-      measurements: [entry, ...prev.measurements],
-    }));
+    setState((prev) => ({ ...prev, measurements: [entry, ...prev.measurements] }));
     setWeightKg('');
     setWaistCm('');
+    notify('Dodano pomiar');
   }
 
   function exportJson() {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -150,192 +219,352 @@ export default function App() {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        setData({
+        setState({
+          plans: parsed.plans?.A && parsed.plans?.B ? parsed.plans : DEFAULT_PLANS,
           sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
           measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
         });
+        notify('Zaimportowano backup');
       } catch {
-        alert('Nieprawidłowy plik JSON.');
+        notify('Błędny plik JSON');
       }
     };
     reader.readAsText(file);
   }
 
-  function resetAll() {
-    if (!window.confirm('Wyczyścić wszystkie lokalne treningi i pomiary?')) return;
-    setData({ sessions: [], measurements: [] });
+  function restoreDefaultPlans() {
+    if (!window.confirm('Przywrócić domyślne plany A i B (6 ćwiczeń każdy)?')) return;
+    setState((prev) => ({ ...prev, plans: DEFAULT_PLANS }));
+    notify('Przywrócono plany A/B');
   }
 
+  const mm = String(Math.floor(timerSec / 60)).padStart(2, '0');
+  const ss = String(timerSec % 60).padStart(2, '0');
+  const completedCount = exercises.filter((ex) => doneMap[ex.id]).length;
+
   return (
-    <div style={{ maxWidth: 820, margin: '0 auto', padding: 20, fontFamily: 'system-ui, sans-serif' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 24 }}>Projekt Progres — FBW Tracker</h1>
-          <p style={{ margin: '4px 0 0', opacity: 0.75, fontSize: 14 }}>
-            Tryb lokalny (localStorage) • Gotowe pod iPhone i desktop
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" onClick={exportJson} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', cursor: 'pointer' }}>
-            <Download size={16} /> Eksport
-          </button>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', border: '1px solid #ccc', cursor: 'pointer' }}>
-            <Upload size={16} /> Import
-            <input type="file" accept="application/json" onChange={importJson} hidden />
-          </label>
-          <button type="button" onClick={resetAll} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', cursor: 'pointer' }}>
-            <RotateCcw size={16} /> Reset
-          </button>
-        </div>
-      </header>
-
-      <nav style={{ display: 'flex', gap: 8, marginTop: 18, marginBottom: 18 }}>
-        <button type="button" onClick={() => setTab('workout')} style={{ padding: '8px 14px', fontWeight: tab === 'workout' ? 700 : 400, cursor: 'pointer' }}>
-          <Dumbbell size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Trening FBW
-        </button>
-        <button type="button" onClick={() => setTab('body')} style={{ padding: '8px 14px', fontWeight: tab === 'body' ? 700 : 400, cursor: 'pointer' }}>
-          <Scale size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Sylwetka
-        </button>
-        <button type="button" onClick={() => setTab('history')} style={{ padding: '8px 14px', fontWeight: tab === 'history' ? 700 : 400, cursor: 'pointer' }}>
-          <TrendingUp size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Historia ({data.sessions.length})
-        </button>
-      </nav>
-
-      {tab === 'workout' && (
-        <form onSubmit={saveWorkout}>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-            {['A', 'B'].map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setPlanKey(key)}
-                style={{ padding: '8px 16px', fontWeight: planKey === key ? 700 : 400, cursor: 'pointer' }}
-              >
-                Plan {key}
-              </button>
-            ))}
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-24">
+      <div className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Projekt Progres</h1>
+            <p className="text-xs text-zinc-400">FBW 3x/tydz. • Double progression • Zapis lokalny</p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={exportJson} className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800">
+              <Download className="w-3.5 h-3.5" /> Eksport
+            </button>
+            <label className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" /> Import
+              <input type="file" accept="application/json" onChange={importJson} className="hidden" />
+            </label>
+          </div>
+        </header>
 
-          <div style={{ display: 'grid', gap: 12 }}>
-            {exercises.map((ex) => {
-              const suggestion = getSuggestion(ex);
-              const plateau = isPlateau(ex.id);
-              return (
-                <div key={ex.id} style={{ border: '1px solid #d4d4d8', borderRadius: 10, padding: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong>{ex.name}</strong>
-                    <span style={{ fontSize: 13, opacity: 0.8 }}>
-                      {ex.sets} serie • {ex.minReps}-{ex.maxReps} powt.
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 13, marginTop: 6, opacity: 0.85 }}>{suggestion.note}</div>
-                  {plateau && (
-                    <div style={{ marginTop: 6, fontSize: 13, color: '#b45309', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <AlertTriangle size={15} /> Sygnał stagnacji (3 ostatnie sesje bez progresu)
+        {toast && (
+          <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-4 py-2.5 text-sm text-emerald-300">
+            {toast}
+          </div>
+        )}
+
+        {/* Timer przerw */}
+        <div className="flex items-center justify-between rounded-2xl bg-zinc-900/90 border border-zinc-800 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <Timer className="w-5 h-5 text-emerald-400" />
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-zinc-400">Stoper przerwy</div>
+              <div className="text-xl font-mono font-bold tabular-nums">{mm}:{ss}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTimerRunning((r) => !r)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 text-zinc-950 font-semibold px-3.5 py-2 text-xs hover:bg-emerald-400"
+            >
+              {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {timerRunning ? 'Pauza' : 'Start'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setTimerRunning(false); setTimerSec(120); }}
+              className="rounded-xl bg-zinc-800 p-2 text-zinc-300 hover:bg-zinc-700"
+              title="Reset 2:00"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Zakładki */}
+        <nav className="grid grid-cols-4 gap-2 rounded-2xl bg-zinc-900 p-1.5 border border-zinc-800">
+          {[
+            { id: 'workout', label: 'Trening', icon: Dumbbell },
+            { id: 'body', label: 'Sylwetka', icon: Scale },
+            { id: 'history', label: `Logi (${state.sessions.length})`, icon: TrendingUp },
+            { id: 'edit', label: 'Plan', icon: SlidersHorizontal },
+          ].map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+                tab === id ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'workout' && (
+          <form onSubmit={saveWorkout} className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex gap-2">
+                {['A', 'B'].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setPlanKey(k)}
+                    className={`rounded-xl px-4 py-2 text-sm font-semibold border ${
+                      planKey === k
+                        ? 'bg-emerald-500/15 border-emerald-500 text-emerald-300'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                    }`}
+                  >
+                    Plan {k} ({state.plans[k]?.length || 0})
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-zinc-400">
+                Ukończono: <strong className="text-zinc-100">{completedCount}/{exercises.length}</strong>
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {exercises.map((ex, idx) => {
+                const sug = getSuggestion(ex);
+                const plateau = isPlateau(ex.id);
+                const done = !!doneMap[ex.id];
+                return (
+                  <div
+                    key={ex.id}
+                    className={`rounded-2xl border p-4 transition ${
+                      done ? 'bg-emerald-950/20 border-emerald-700/50' : 'bg-zinc-900/70 border-zinc-800'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono text-zinc-500">0{idx + 1}</span>
+                          <h3 className="font-semibold text-base">{ex.name}</h3>
+                        </div>
+                        <p className="text-xs text-zinc-400 mt-0.5">
+                          {ex.sets} serie • {ex.minReps}–{ex.maxReps} powt. • <span className="text-emerald-400">{sug.note}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDoneMap((d) => ({ ...d, [ex.id]: !done }));
+                          if (!done) startRest(ex.restSec || 120);
+                        }}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-semibold border ${
+                          done
+                            ? 'bg-emerald-500 text-zinc-950 border-emerald-500'
+                            : 'bg-zinc-800 text-zinc-200 border-zinc-700 hover:bg-zinc-700'
+                        }`}
+                      >
+                        {done ? 'Gotowe' : 'Seria / Przerwa'}
+                      </button>
                     </div>
-                  )}
-                  <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                    <label style={{ fontSize: 13 }}>
-                      Ciężar (kg):{' '}
-                      <input
-                        type="number"
-                        step="0.5"
-                        defaultValue={suggestion.weight}
-                        value={draftWeight[ex.id] ?? ''}
-                        placeholder={String(suggestion.weight)}
-                        onChange={(e) => setDraftWeight((p) => ({ ...p, [ex.id]: e.target.value }))}
-                        style={{ width: 84, padding: 6 }}
-                      />
-                    </label>
-                    <label style={{ fontSize: 13 }}>
-                      Powtórzenia:{' '}
-                      <input
-                        type="number"
-                        min="1"
-                        max="30"
-                        value={draftReps[ex.id] ?? ''}
-                        placeholder={String(ex.minReps)}
-                        onChange={(e) => setDraftReps((p) => ({ ...p, [ex.id]: e.target.value }))}
-                        style={{ width: 72, padding: 6 }}
-                      />
-                    </label>
+
+                    {plateau && (
+                      <div className="mt-2.5 flex items-center gap-1.5 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        Stagnacja w 3 ostatnich logach — rozważ deload lub zmianę wariantu.
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-3 mt-3">
+                      <label className="text-xs text-zinc-400">
+                        Ciężar (kg)
+                        <input
+                          type="number"
+                          step="0.5"
+                          placeholder={String(sug.weight)}
+                          value={draftWeight[ex.id] ?? ''}
+                          onChange={(e) => setDraftWeight((p) => ({ ...p, [ex.id]: e.target.value }))}
+                          className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 outline-none"
+                        />
+                      </label>
+                      <label className="text-xs text-zinc-400">
+                        Powtórzenia
+                        <input
+                          type="number"
+                          min="1"
+                          max="40"
+                          placeholder={String(ex.minReps)}
+                          value={draftReps[ex.id] ?? ''}
+                          onChange={(e) => setDraftReps((p) => ({ ...p, [ex.id]: e.target.value }))}
+                          className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 outline-none"
+                        />
+                      </label>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
 
-          <button type="submit" style={{ marginTop: 16, padding: '10px 18px', fontWeight: 700, cursor: 'pointer' }}>
-            <CheckCircle2 size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Zapisz trening Plan {planKey}
-          </button>
-        </form>
-      )}
-
-      {tab === 'body' && (
-        <div>
-          <form onSubmit={saveMeasurement} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 18 }}>
-            <input
-              type="number"
-              step="0.1"
-              placeholder="Waga (kg)"
-              value={weightKg}
-              onChange={(e) => setWeightKg(e.target.value)}
-              style={{ padding: 8, width: 130 }}
-            />
-            <input
-              type="number"
-              step="0.5"
-              placeholder="Talia (cm)"
-              value={waistCm}
-              onChange={(e) => setWaistCm(e.target.value)}
-              style={{ padding: 8, width: 130 }}
-            />
-            <select value={goalMode} onChange={(e) => setGoalMode(e.target.value)} style={{ padding: 8 }}>
-              <option value="recomp">Rekompozycja</option>
-              <option value="bulk">Masa</option>
-              <option value="cut">Redukcja</option>
-            </select>
-            <button type="submit" style={{ padding: '8px 16px', fontWeight: 700, cursor: 'pointer' }}>
-              Dodaj pomiar
+            <button
+              type="submit"
+              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-zinc-950 font-bold py-3.5 text-sm hover:bg-emerald-400"
+            >
+              <CheckCircle2 className="w-4 h-4" /> Zapisz trening Plan {planKey}
             </button>
           </form>
+        )}
 
-          {data.measurements.length === 0 ? (
-            <p style={{ opacity: 0.7 }}>Brak zapisanych pomiarów.</p>
-          ) : (
-            <ul style={{ paddingLeft: 18 }}>
-              {data.measurements.map((m) => (
-                <li key={m.id} style={{ marginBottom: 6 }}>
-                  {m.date} — waga: <strong>{m.weight ?? '-'} kg</strong>, talia: <strong>{m.waist ?? '-'} cm</strong> ({m.goalMode})
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+        {tab === 'body' && (
+          <div className="space-y-4">
+            <form onSubmit={saveMeasurement} className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <input
+                type="number"
+                step="0.1"
+                placeholder="Waga (kg)"
+                value={weightKg}
+                onChange={(e) => setWeightKg(e.target.value)}
+                className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm"
+              />
+              <input
+                type="number"
+                step="0.5"
+                placeholder="Talia (cm)"
+                value={waistCm}
+                onChange={(e) => setWaistCm(e.target.value)}
+                className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm"
+              />
+              <select
+                value={goalMode}
+                onChange={(e) => setGoalMode(e.target.value)}
+                className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm"
+              >
+                <option value="recomp">Rekompozycja</option>
+                <option value="bulk">Masa</option>
+                <option value="cut">Redukcja</option>
+              </select>
+              <button type="submit" className="rounded-xl bg-emerald-500 text-zinc-950 font-semibold py-2.5 text-sm hover:bg-emerald-400">
+                Dodaj wpis
+              </button>
+            </form>
 
-      {tab === 'history' && (
-        <div>
-          {data.sessions.length === 0 ? (
-            <p style={{ opacity: 0.7 }}>Brak zapisanych treningów.</p>
-          ) : (
-            <div style={{ display: 'grid', gap: 10 }}>
-              {data.sessions.map((s) => (
-                <div key={s.id} style={{ border: '1px solid #d4d4d8', borderRadius: 10, padding: 12 }}>
-                  <strong>{s.date} — Plan {s.plan}</strong>
-                  <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                    {(s.entries || []).map((entry) => (
-                      <li key={entry.id}>
-                        {entry.name}: {entry.weight} kg × {entry.reps} powt.
+            <div className="space-y-2">
+              {state.measurements.length === 0 ? (
+                <p className="text-sm text-zinc-500">Brak zapisanych pomiarów.</p>
+              ) : (
+                state.measurements.map((m) => (
+                  <div key={m.id} className="flex items-center justify-between rounded-xl bg-zinc-900/60 border border-zinc-800 px-4 py-3 text-sm">
+                    <span className="text-zinc-400">{m.date}</span>
+                    <span>
+                      Waga: <strong>{m.weight ?? '—'} kg</strong> • Talia: <strong>{m.waist ?? '—'} cm</strong>
+                    </span>
+                    <span className="text-xs uppercase rounded-lg bg-zinc-800 px-2 py-1 text-zinc-300">{m.goalMode}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'history' && (
+          <div className="space-y-3">
+            {state.sessions.length === 0 ? (
+              <p className="text-sm text-zinc-500">Brak zapisanych treningów.</p>
+            ) : (
+              state.sessions.map((s) => (
+                <div key={s.id} className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-sm">Plan {s.plan}</span>
+                    <span className="text-xs text-zinc-400">{s.date}</span>
+                  </div>
+                  <ul className="space-y-1 text-sm text-zinc-300">
+                    {(s.entries || []).map((e) => (
+                      <li key={e.id} className="flex justify-between">
+                        <span>{e.name}</span>
+                        <span className="font-mono text-emerald-400">{e.weight} kg × {e.reps}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === 'edit' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex gap-2">
+                {['A', 'B'].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setPlanKey(k)}
+                    className={`rounded-xl px-4 py-2 text-sm font-semibold border ${
+                      planKey === k ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                    }`}
+                  >
+                    Edytuj Plan {k}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={restoreDefaultPlans}
+                className="text-xs text-zinc-400 hover:text-zinc-200 underline"
+              >
+                Przywróć 6 ćwiczeń
+              </button>
+            </div>
+
+            <form onSubmit={addExercise} className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Nazwa ćwiczenia..."
+                value={newExName}
+                onChange={(e) => setNewExName(e.target.value)}
+                className="flex-1 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm"
+              />
+              <input
+                type="number"
+                step="0.5"
+                placeholder="kg"
+                value={newExWeight}
+                onChange={(e) => setNewExWeight(e.target.value)}
+                className="w-24 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm"
+              />
+              <button type="submit" className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 text-zinc-950 font-semibold px-4 text-sm">
+                <Plus className="w-4 h-4" /> Dodaj
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              {exercises.map((ex) => (
+                <div key={ex.id} className="flex items-center justify-between rounded-xl bg-zinc-900/70 border border-zinc-800 px-4 py-3 text-sm">
+                  <div>
+                    <div className="font-medium">{ex.name}</div>
+                    <div className="text-xs text-zinc-400">{ex.sets}×{ex.minReps}-{ex.maxReps} • baza {ex.targetWeight} kg</div>
+                  </div>
+                  <button type="button" onClick={() => removeExercise(ex.id)} className="text-zinc-500 hover:text-rose-400 p-1">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               ))}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

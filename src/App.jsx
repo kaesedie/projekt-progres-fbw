@@ -28,7 +28,9 @@ import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged }
 import { getFirestore, collection, doc, addDoc, onSnapshot } from 'firebase/firestore';
 
 // --- KONFIGURACJA FIREBASE ---
-const firebaseConfig = JSON.parse(__firebase_config);
+const firebaseConfig = JSON.parse(
+  typeof __firebase_config !== "undefined" ? __firebase_config : "{}"
+);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);

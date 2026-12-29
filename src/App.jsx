@@ -14,6 +14,8 @@ import {
   Plus,
   Trash2,
   SlidersHorizontal,
+  Copy,
+  Check,
 } from 'lucide-react';
 
 const STORAGE_KEY = 'projekt_progres_fbw_v2';
@@ -52,6 +54,60 @@ function loadState() {
   }
 }
 
+function MiniLineChart({ points, label, unit, stroke = '#34d399' }) {
+  const valid = points.filter((p) => typeof p.value === 'number' && !Number.isNaN(p.value));
+  if (valid.length < 2) {
+    return (
+      <div className="rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-3 text-xs text-zinc-500">
+        {label}: dodaj co najmniej 2 wpisy, żeby zobaczyć wykres.
+      </div>
+    );
+  }
+
+  const w = 520;
+  const h = 120;
+  const pad = 16;
+  const values = valid.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+
+  const coords = valid.map((p, i) => {
+    const x = pad + (i / (valid.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((p.value - min) / span) * (h - pad * 2);
+    return { x, y, ...p };
+  });
+
+  const polyline = coords.map((c) => `${c.x},${c.y}`).join(' ');
+  const last = valid[valid.length - 1].value;
+  const first = valid[0].value;
+  const diff = Number((last - first).toFixed(1));
+
+  return (
+    <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4 space-y-2">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-semibold text-zinc-200">{label}</span>
+        <span className="font-mono text-zinc-400">
+          min {min} • max {max} • zmiana {diff >= 0 ? `+${diff}` : diff} {unit}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-28 overflow-visible">
+        <polyline
+          fill="none"
+          stroke={stroke}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          points={polyline}
+        />
+        {coords.map((c, i) => (
+          <circle key={i} cx={c.x} cy={c.y} r="3.5" fill={stroke} />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState('workout');
   const [planKey, setPlanKey] = useState('A');
@@ -70,6 +126,8 @@ export default function App() {
 
   const [newExName, setNewExName] = useState('');
   const [newExWeight, setNewExWeight] = useState('30');
+  const [selectedChartEx, setSelectedChartEx] = useState('a1');
+  const [copiedReport, setCopiedReport] = useState(false);
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -98,6 +156,10 @@ export default function App() {
   }
 
   const exercises = state.plans[planKey] || [];
+  const allExercises = useMemo(
+    () => [...(state.plans.A || []), ...(state.plans.B || [])],
+    [state.plans]
+  );
 
   const lastByExercise = useMemo(() => {
     const map = {};
@@ -139,8 +201,12 @@ export default function App() {
     e.preventDefault();
     const entries = exercises.map((ex) => {
       const sug = getSuggestion(ex);
-      const weight = Number(draftWeight[ex.id] !== '' && draftWeight[ex.id] !== undefined ? draftWeight[ex.id] : sug.weight);
-      const reps = Number(draftReps[ex.id] !== '' && draftReps[ex.id] !== undefined ? draftReps[ex.id] : ex.minReps);
+      const weight = Number(
+        draftWeight[ex.id] !== '' && draftWeight[ex.id] !== undefined ? draftWeight[ex.id] : sug.weight
+      );
+      const reps = Number(
+        draftReps[ex.id] !== '' && draftReps[ex.id] !== undefined ? draftReps[ex.id] : ex.minReps
+      );
       return { id: ex.id, name: ex.name, weight, reps };
     });
 
@@ -238,9 +304,69 @@ export default function App() {
     notify('Przywrócono plany A/B');
   }
 
+  function buildAiReport() {
+    const recentSessions = state.sessions.slice(0, 8);
+    const recentMeas = state.measurements.slice(0, 6);
+    const plateaus = allExercises.filter((ex) => isPlateau(ex.id)).map((ex) => ex.name);
+
+    const lines = [
+      'Raport z aplikacji Projekt Progres (FBW 3x/tydz. — analiza dla Gemini):',
+      `Data: ${new Date().toISOString().slice(0, 10)}`,
+      `Liczba zapisanych treningów: ${state.sessions.length}`,
+      `Sygnały stagnacji (3x brak progresu): ${plateaus.length ? plateaus.join(', ') : 'brak'}`,
+      '',
+      'Ostatnie pomiary sylwetki:',
+      ...(recentMeas.length
+        ? recentMeas.map((m) => `- ${m.date}: waga ${m.weight ?? '—'} kg, talia ${m.waist ?? '—'} cm (${m.goalMode})`)
+        : ['- brak danych']),
+      '',
+      'Ostatnie sesje treningowe:',
+      ...(recentSessions.length
+        ? recentSessions.map(
+            (s) =>
+              `- ${s.date} [Plan ${s.plan}]: ` +
+              (s.entries || []).map((e) => `${e.name} ${e.weight}kg×${e.reps}`).join('; ')
+          )
+        : ['- brak danych']),
+      '',
+      'Pytania do analizy: 1) Czy tempo progresji jest OK? 2) Gdzie warto zrobić deload lub zmianę wariantu? 3) Jak skorygować kalorie/cel pod aktualny trend wagi i talii?',
+    ];
+    return lines.join('\n');
+  }
+
+  async function copyAiReport() {
+    const text = buildAiReport();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedReport(true);
+    notify('Skopiowano raport dla Gemini');
+    setTimeout(() => setCopiedReport(false), 2500);
+  }
+
   const mm = String(Math.floor(timerSec / 60)).padStart(2, '0');
   const ss = String(timerSec % 60).padStart(2, '0');
   const completedCount = exercises.filter((ex) => doneMap[ex.id]).length;
+
+  const chronoMeasurements = [...state.measurements].reverse();
+  const weightSeries = chronoMeasurements.map((m) => ({ label: m.date, value: m.weight }));
+  const waistSeries = chronoMeasurements.map((m) => ({ label: m.date, value: m.waist }));
+
+  const exerciseSeries = useMemo(() => {
+    const rows = [];
+    for (const s of [...state.sessions].reverse()) {
+      const entry = (s.entries || []).find((e) => e.id === selectedChartEx);
+      if (entry) rows.push({ label: s.date, value: entry.weight });
+    }
+    return rows;
+  }, [state.sessions, selectedChartEx]);
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-24">
@@ -248,9 +374,17 @@ export default function App() {
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Projekt Progres</h1>
-            <p className="text-xs text-zinc-400">FBW 3x/tydz. • Double progression • Zapis lokalny</p>
+            <p className="text-xs text-zinc-400">FBW 3x/tydz. • Double progression • Wykresy i raport AI</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={copyAiReport}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/50 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+            >
+              {copiedReport ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedReport ? 'Skopiowano' : 'Raport dla Gemini'}
+            </button>
             <button onClick={exportJson} className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800">
               <Download className="w-3.5 h-3.5" /> Eksport
             </button>
@@ -459,6 +593,11 @@ export default function App() {
               </button>
             </form>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <MiniLineChart points={weightSeries} label="Trend wagi" unit="kg" stroke="#34d399" />
+              <MiniLineChart points={waistSeries} label="Trend talii" unit="cm" stroke="#38bdf8" />
+            </div>
+
             <div className="space-y-2">
               {state.measurements.length === 0 ? (
                 <p className="text-sm text-zinc-500">Brak zapisanych pomiarów.</p>
@@ -478,27 +617,47 @@ export default function App() {
         )}
 
         {tab === 'history' && (
-          <div className="space-y-3">
-            {state.sessions.length === 0 ? (
-              <p className="text-sm text-zinc-500">Brak zapisanych treningów.</p>
-            ) : (
-              state.sessions.map((s) => (
-                <div key={s.id} className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-semibold text-sm">Plan {s.plan}</span>
-                    <span className="text-xs text-zinc-400">{s.date}</span>
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-zinc-300">Wykres ciężaru wybranego ćwiczenia</span>
+                <select
+                  value={selectedChartEx}
+                  onChange={(e) => setSelectedChartEx(e.target.value)}
+                  className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-1.5 text-xs"
+                >
+                  {allExercises.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <MiniLineChart points={exerciseSeries} label="Obciążenie (kg)" unit="kg" stroke="#a78bfa" />
+            </div>
+
+            <div className="space-y-3">
+              {state.sessions.length === 0 ? (
+                <p className="text-sm text-zinc-500">Brak zapisanych treningów.</p>
+              ) : (
+                state.sessions.map((s) => (
+                  <div key={s.id} className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-semibold text-sm">Plan {s.plan}</span>
+                      <span className="text-xs text-zinc-400">{s.date}</span>
+                    </div>
+                    <ul className="space-y-1 text-sm text-zinc-300">
+                      {(s.entries || []).map((e) => (
+                        <li key={e.id} className="flex justify-between">
+                          <span>{e.name}</span>
+                          <span className="font-mono text-emerald-400">{e.weight} kg × {e.reps}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="space-y-1 text-sm text-zinc-300">
-                    {(s.entries || []).map((e) => (
-                      <li key={e.id} className="flex justify-between">
-                        <span>{e.name}</span>
-                        <span className="font-mono text-emerald-400">{e.weight} kg × {e.reps}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))
-            )}
+                ))
+              )}
+            </div>
           </div>
         )}
 

@@ -561,14 +561,7 @@ export default function App() {
   const weightSeries = chronoMeasurements.map((m) => ({ label: m.date, value: m.weight }));
   const waistSeries = chronoMeasurements.map((m) => ({ label: m.date, value: m.waist }));
 
-  const exerciseSeries = useMemo(() => {
-    const rows = [];
-    for (const s of [...state.sessions].reverse()) {
-      const entry = (s.entries || []).find((e) => e.id === selectedChartEx);
-      if (entry) rows.push({ label: s.date, value: entry.weight });
-    }
-    return rows;
-  }, [state.sessions, selectedChartEx]);
+ 
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 pb-24">
@@ -855,6 +848,14 @@ export default function App() {
                   ))}
                 </select>
               </div>
+  const exerciseSeries = (() => {
+  const rows = [];
+  for (const s of [...state.sessions].reverse()) {
+    const entry = (s.entries || []).find((e) => e.id === selectedChartEx);
+    if (entry) rows.push({ label: s.date, value: entry.weight });
+  }
+  return rows;
+})();
               <MiniLineChart points={exerciseSeries} label="Obciążenie (kg)" unit="kg" stroke="#a78bfa" />
             </div>
 

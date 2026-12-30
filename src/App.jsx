@@ -319,20 +319,7 @@ const refreshFromCloud = async () => {
       setCloudStatus('brak danych w chmurze');
     }
   };
-  const refreshFromCloud = async () => {
-  if (!supabase || !user) return;
-  setCloudStatus('synchronizowanie...');
-  const { data, error } = await supabase
-    .from('user_fbw_state')
-    .select('state')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (error) {
-    setCloudStatus('błąd chmury');
-    return;
-  }
-
+  
   skipNextCloudSave.current = true;
   if (data?.state && Object.keys(data.state).length > 0) {
     const normalized = normalizeState(data.state);

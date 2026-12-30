@@ -848,15 +848,14 @@ export default function App() {
                   ))}
                 </select>
               </div>
-  const exerciseSeries = (() => {
+              <MiniLineChart points={(() => {
   const rows = [];
   for (const s of [...state.sessions].reverse()) {
     const entry = (s.entries || []).find((e) => e.id === selectedChartEx);
     if (entry) rows.push({ label: s.date, value: entry.weight });
   }
   return rows;
-})();
-              <MiniLineChart points={exerciseSeries} label="Obciążenie (kg)" unit="kg" stroke="#a78bfa" />
+})()} label="Obciążenie (kg)" unit="kg" stroke="#a78bfa" />
             </div>
 
             <div className="space-y-3">

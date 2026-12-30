@@ -25,21 +25,24 @@ const STORAGE_KEY = 'projekt_progres_fbw_v2';
 
 const DEFAULT_PLANS = {
   A: [
-    { id: 'a1', name: 'Przysiad ze sztangą', sets: 3, minReps: 6, maxReps: 8, targetWeight: 42.5, restSec: 150 },
-    { id: 'a2', name: 'Wyciskanie sztangi leżąc', sets: 3, minReps: 6, maxReps: 8, targetWeight: 55, restSec: 150 },
-    { id: 'a3', name: 'Wiosłowanie maszyną', sets: 3, minReps: 6, maxReps: 12, targetWeight: 70, restSec: 120 },
-    { id: 'a4', name: 'Uginanie podudzi (maszyna)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 40, restSec: 90 },
-    { id: 'a5', name: 'Wznosy hantli bokiem (SS)', sets: 3, minReps: 12, maxReps: 15, targetWeight: 9, restSec: 75 },
-    { id: 'a6', name: 'Triceps hantle (SS)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 9, restSec: 75 },
-    { id: 'a7', name: 'Biceps hantle (SS)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 9, restSec: 75 },
+    { id: 'a1', name: 'Przysiad ze sztangą (3010, RIR 1-2)', sets: 3, minReps: 6, maxReps: 8, targetWeight: 45, restSec: 150 },
+    { id: 'a2', name: 'Wyciskanie sztangi leżąc (2010, RIR 1-2)', sets: 3, minReps: 6, maxReps: 8, targetWeight: 55, restSec: 120 },
+    { id: 'a3', name: 'Wiosłowanie maszyną (2110, RIR 1-2)', sets: 3, minReps: 6, maxReps: 12, targetWeight: 70, restSec: 120 },
+    { id: 'a4a', name: '[SS1 A] Uginanie podudzi (maszyna, 3011)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 10, restSec: 0 },
+    { id: 'a4b', name: '[SS1 B] Wznosy hantli bokiem (2011, RIR 1)', sets: 3, minReps: 12, maxReps: 15, targetWeight: 8, restSec: 70 },
+    { id: 'a5a', name: '[SS2 A] Triceps hantle (2010)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 9, restSec: 0 },
+    { id: 'a5b', name: '[SS2 B] Biceps hantle (2011, RIR 1)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 12, restSec: 60 },
+    { id: 'a6', name: 'Brzuch — Kura Workout (opcjonalnie)', sets: 1, minReps: 1, maxReps: 1, targetWeight: 0, restSec: 0 },
   ],
   B: [
-    { id: 'b1', name: 'Bułgarskie przysiady / suwnica', sets: 3, minReps: 8, maxReps: 10, targetWeight: 50, restSec: 120 },
-    { id: 'b2', name: 'Wyciskanie na maszynie (klatka)', sets: 3, minReps: 8, maxReps: 12, targetWeight: 65, restSec: 120 },
-    { id: 'b3', name: 'Ściąganie drążka / podciąganie', sets: 3, minReps: 8, maxReps: 12, targetWeight: 55, restSec: 120 },
-    { id: 'b4', name: 'OHP (wyciskanie żołnierskie)', sets: 3, minReps: 6, maxReps: 10, targetWeight: 45, restSec: 120 },
-    { id: 'b5', name: 'Uginanie nóg leżąc / siedząc', sets: 3, minReps: 10, maxReps: 14, targetWeight: 45, restSec: 90 },
-    { id: 'b6', name: 'Biceps z hantlami / sztangą', sets: 3, minReps: 10, maxReps: 14, targetWeight: 14, restSec: 75 },
+    { id: 'b1', name: 'Przysiad bułgarski — hantle (2010, RIR 1-2)', sets: 3, minReps: 8, maxReps: 10, targetWeight: 7, restSec: 90 },
+    { id: 'b2', name: 'Podciąganie nachwytem (2110, RIR 1-2)', sets: 3, minReps: 1, maxReps: 15, targetWeight: 9, restSec: 120 },
+    { id: 'b3', name: 'Wyciskanie żołnierskie hantlami / OHP (2010)', sets: 3, minReps: 6, maxReps: 8, targetWeight: 16, restSec: 120 },
+    { id: 'b4', name: 'Maszyna na klatkę — Incline (2010, RIR 1-2)', sets: 3, minReps: 8, maxReps: 10, targetWeight: 45, restSec: 120 },
+    { id: 'b5a', name: '[SS1 A] Face Pull (brama, 2111)', sets: 3, minReps: 12, maxReps: 15, targetWeight: 14, restSec: 0 },
+    { id: 'b5b', name: '[SS1 B] Allachy / Cable Crunch (2011, RIR 1)', sets: 3, minReps: 10, maxReps: 15, targetWeight: 0, restSec: 60 },
+    { id: 'b6a', name: '[SS2 A] Biceps na bramie (2010)', sets: 3, minReps: 8, maxReps: 10, targetWeight: 25, restSec: 0 },
+    { id: 'b6b', name: '[SS2 B] Triceps na bramie (2010, RIR 1)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 21, restSec: 60 },
   ],
 };
 
@@ -106,7 +109,6 @@ function MiniLineChart({ points, label, unit, stroke = '#34d399' }) {
     </div>
   );
 }
-
 export default function App() {
   const [authReady, setAuthReady] = useState(!supabase);
   const [user, setUser] = useState(null);
@@ -317,6 +319,49 @@ const refreshFromCloud = async () => {
       setCloudStatus('brak danych w chmurze');
     }
   };
+  const refreshFromCloud = async () => {
+  if (!supabase || !user) return;
+  setCloudStatus('synchronizowanie...');
+  const { data, error } = await supabase
+    .from('user_fbw_state')
+    .select('state')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (error) {
+    setCloudStatus('błąd chmury');
+    return;
+  }
+
+  skipNextCloudSave.current = true;
+  if (data?.state && Object.keys(data.state).length > 0) {
+    const normalized = normalizeState(data.state);
+    setState(normalized);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    } catch {}
+    setCloudStatus('zsynchronizowano');
+  } else {
+    setCloudStatus('brak danych w chmurze');
+  }
+};
+
+const resetDefaultPlans = () => {
+  if (!window.confirm('Przywrócić domyślne plany A i B? Historia treningów zostanie.')) return;
+  setState((prev) => {
+    const next = {
+      ...prev,
+      plans: {
+        A: DEFAULT_PLANS.A.map((item) => ({ ...item })),
+        B: DEFAULT_PLANS.B.map((item) => ({ ...item })),
+      },
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    return next;
+  });
+};
   function getSuggestion(ex) {
     const prev = lastByExercise[ex.id];
     if (!prev) return { weight: ex.targetWeight, note: 'Start bazowy' };
@@ -617,6 +662,14 @@ const refreshFromCloud = async () => {
     <RotateCcw className="w-3.5 h-3.5" />
     Odśwież
   </button>
+<button
+  type="button"
+  onClick={resetDefaultPlans}
+  className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800"
+  title="Przywróć domyślne plany A i B"
+>
+  <RotateCcw className="w-3.5 h-3.5" /> Reset planów
+</button>
             <button onClick={exportJson} className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800">
               <Download className="w-3.5 h-3.5" /> Eksport
             </button>

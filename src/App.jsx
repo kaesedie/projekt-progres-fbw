@@ -1106,4 +1106,3 @@ const resetDefaultPlans = () => {
       </div>
     </div>
   );
-}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dumbbell,
   TrendingUp,
@@ -16,7 +16,10 @@ import {
   SlidersHorizontal,
   Copy,
   Check,
+  LogOut,
+  Cloud,
 } from 'lucide-react';
+import { supabase } from './supabaseClient';
 
 const STORAGE_KEY = 'projekt_progres_fbw_v2';
 
@@ -40,16 +43,19 @@ const DEFAULT_PLANS = {
   ],
 };
 
-function loadState() {
+function normalizeState(parsed) {
+  return {
+    plans: parsed?.plans?.A && parsed?.plans?.B ? parsed.plans : DEFAULT_PLANS,
+    sessions: Array.isArray(parsed?.sessions) ? parsed.sessions : [],
+    measurements: Array.isArray(parsed?.measurements) ? parsed.measurements : [],
+  };
+}
+
+function loadLocalState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { plans: DEFAULT_PLANS, sessions: [], measurements: [] };
-    const parsed = JSON.parse(raw);
-    return {
-      plans: parsed.plans?.A && parsed.plans?.B ? parsed.plans : DEFAULT_PLANS,
-      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-      measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
-    };
+    return normalizeState(JSON.parse(raw));
   } catch {
     return { plans: DEFAULT_PLANS, sessions: [], measurements: [] };
   }
@@ -102,9 +108,21 @@ function MiniLineChart({ points, label, unit, stroke = '#34d399' }) {
 }
 
 export default function App() {
+  const [authReady, setAuthReady] = useState(!supabase);
+  const [user, setUser] = useState(null);
+  const [offlineMode, setOfflineMode] = useState(!supabase);
+  const [authMode, setAuthMode] = useState('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
   const [tab, setTab] = useState('workout');
   const [planKey, setPlanKey] = useState('A');
-  const [state, setState] = useState(loadState);
+  const [state, setState] = useState(loadLocalState);
+  const [cloudStatus, setCloudStatus] = useState('lokalnie');
+
+  const skipNextCloudSave = useRef(false);
 
   const [draftWeight, setDraftWeight] = useState({});
   const [draftReps, setDraftReps] = useState({});
@@ -130,10 +148,86 @@ export default function App() {
   const [toast, setToast] = useState('');
 
   useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setUser(data.session?.user ?? null);
+      setAuthReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !user) return;
+    let cancelled = false;
+    setCloudStatus('synchronizacja...');
+    (async () => {
+      const { data, error } = await supabase
+        .from('user_fbw_state')
+        .select('state')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (cancelled) return;
+      if (error) {
+        setCloudStatus('błąd chmury');
+        return;
+      }
+
+      skipNextCloudSave.current = true;
+      if (data?.state && Object.keys(data.state).length > 0) {
+        const normalized = normalizeState(data.state);
+        setState(normalized);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized)); } catch {}
+        setCloudStatus('zsynchronizowano');
+      } else {
+        const local = loadLocalState();
+        setState(local);
+        await supabase.from('user_fbw_state').upsert({
+          user_id: user.id,
+          state: local,
+          updated_at: new Date().toISOString(),
+        });
+        setCloudStatus('utworzono w chmurze');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {}
-  }, [state]);
+
+    if (!supabase || !user) {
+      setCloudStatus('lokalnie');
+      return;
+    }
+    if (skipNextCloudSave.current) {
+      skipNextCloudSave.current = false;
+      return;
+    }
+
+    const handle = setTimeout(async () => {
+      setCloudStatus('zapis...');
+      const { error } = await supabase.from('user_fbw_state').upsert({
+        user_id: user.id,
+        state,
+        updated_at: new Date().toISOString(),
+      });
+      setCloudStatus(error ? 'błąd zapisu' : 'zapisano w chmurze');
+    }, 600);
+
+    return () => clearTimeout(handle);
+  }, [state, user]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -152,6 +246,34 @@ export default function App() {
   function notify(msg) {
     setToast(msg);
     setTimeout(() => setToast(''), 2500);
+  }
+
+  async function handleAuth(e) {
+    e.preventDefault();
+    if (!supabase) return;
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      if (authMode === 'signup') {
+        const { error } = await supabase.auth.signUp({ email, password });
+        if (error) throw error;
+        notify('Konto utworzone — sprawdź maila lub zaloguj się.');
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      }
+    } catch (err) {
+      setAuthError(err?.message || 'Nie udało się zalogować.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleSignOut() {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setUser(null);
+    setOfflineMode(false);
   }
 
   const exercises = state.plans[planKey] || [];
@@ -296,11 +418,7 @@ export default function App() {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        setState({
-          plans: parsed.plans?.A && parsed.plans?.B ? parsed.plans : DEFAULT_PLANS,
-          sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-          measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
-        });
+        setState(normalizeState(parsed));
         notify('Zaimportowano backup');
       } catch {
         notify('Błędny plik JSON');
@@ -359,6 +477,82 @@ export default function App() {
     setTimeout(() => setCopiedReport(false), 2500);
   }
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-300 flex items-center justify-center text-sm">
+        Ładowanie sesji...
+      </div>
+    );
+  }
+
+  if (supabase && !user && !offlineMode) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-2xl bg-zinc-900 border border-zinc-800 p-6 space-y-4">
+          <div>
+            <h1 className="text-xl font-bold">Projekt Progres</h1>
+            <p className="text-xs text-zinc-400 mt-1">
+              Osobne konto dla Ciebie i znajomych • Synchronizacja PC ↔ iPhone
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-zinc-950 p-1 border border-zinc-800">
+            <button
+              type="button"
+              onClick={() => { setAuthMode('login'); setAuthError(''); }}
+              className={`rounded-lg py-1.5 text-xs font-semibold ${authMode === 'login' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400'}`}
+            >
+              Logowanie
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAuthMode('signup'); setAuthError(''); }}
+              className={`rounded-lg py-1.5 text-xs font-semibold ${authMode === 'signup' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400'}`}
+            >
+              Rejestracja
+            </button>
+          </div>
+
+          <form onSubmit={handleAuth} className="space-y-3">
+            <input
+              type="email"
+              required
+              placeholder="E-mail"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
+            />
+            <input
+              type="password"
+              required
+              minLength={6}
+              placeholder="Hasło (min. 6 znaków)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
+            />
+            {authError && <p className="text-xs text-rose-400">{authError}</p>}
+            <button
+              type="submit"
+              disabled={authBusy}
+              className="w-full rounded-xl bg-emerald-500 text-zinc-950 font-bold py-2.5 text-sm hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {authBusy ? 'Chwila...' : authMode === 'login' ? 'Zaloguj się' : 'Utwórz konto'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setOfflineMode(true)}
+            className="w-full rounded-xl bg-zinc-800 text-zinc-300 py-2 text-xs font-medium hover:bg-zinc-700"
+          >
+            Kontynuuj lokalnie (bez chmury)
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const mm = String(Math.floor(timerSec / 60)).padStart(2, '0');
   const ss = String(timerSec % 60).padStart(2, '0');
   const completedCount = exercises.filter((ex) => doneMap[ex.id]).length;
@@ -382,7 +576,10 @@ export default function App() {
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Projekt Progres</h1>
-            <p className="text-xs text-zinc-400">FBW 3x/tydz. • Double progression • Wykresy i raport AI</p>
+            <p className="text-xs text-zinc-400 flex items-center gap-1.5">
+              <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+              {user ? `${user.email} • ${cloudStatus}` : 'Tryb lokalny'}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -400,6 +597,25 @@ export default function App() {
               <Upload className="w-3.5 h-3.5" /> Import
               <input type="file" accept="application/json" onChange={importJson} className="hidden" />
             </label>
+            {user ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800 text-rose-300"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Wyloguj
+              </button>
+            ) : (
+              supabase && (
+                <button
+                  type="button"
+                  onClick={() => setOfflineMode(false)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800 text-emerald-300"
+                >
+                  Zaloguj
+                </button>
+              )
+            )}
           </div>
         </header>
 

@@ -22,12 +22,13 @@ const STORAGE_KEY = 'projekt_progres_fbw_v2';
 
 const DEFAULT_PLANS = {
   A: [
-    { id: 'a1', name: 'Przysiad ze sztangą', sets: 3, minReps: 6, maxReps: 8, targetWeight: 80, restSec: 150 },
-    { id: 'a2', name: 'Wyciskanie sztangi płasko', sets: 3, minReps: 6, maxReps: 10, targetWeight: 70, restSec: 150 },
-    { id: 'a3', name: 'Wiosłowanie sztangą w opadzie', sets: 3, minReps: 8, maxReps: 10, targetWeight: 65, restSec: 120 },
-    { id: 'a4', name: 'Rumuński martwy ciąg (RDL)', sets: 3, minReps: 8, maxReps: 10, targetWeight: 85, restSec: 120 },
-    { id: 'a5', name: 'Wznosy bokiem z hantlami', sets: 4, minReps: 12, maxReps: 15, targetWeight: 10, restSec: 75 },
-    { id: 'a6', name: 'Triceps na wyciągu / pompki', sets: 3, minReps: 10, maxReps: 14, targetWeight: 25, restSec: 75 },
+    { id: 'a1', name: 'Przysiad ze sztangą', sets: 3, minReps: 6, maxReps: 8, targetWeight: 42.5, restSec: 150 },
+    { id: 'a2', name: 'Wyciskanie sztangi leżąc', sets: 3, minReps: 6, maxReps: 8, targetWeight: 55, restSec: 150 },
+    { id: 'a3', name: 'Wiosłowanie maszyną', sets: 3, minReps: 6, maxReps: 12, targetWeight: 70, restSec: 120 },
+    { id: 'a4', name: 'Uginanie podudzi (maszyna)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 40, restSec: 90 },
+    { id: 'a5', name: 'Wznosy hantli bokiem (SS)', sets: 3, minReps: 12, maxReps: 15, targetWeight: 9, restSec: 75 },
+    { id: 'a6', name: 'Triceps hantle (SS)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 9, restSec: 75 },
+    { id: 'a7', name: 'Biceps hantle (SS)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 9, restSec: 75 },
   ],
   B: [
     { id: 'b1', name: 'Bułgarskie przysiady / suwnica', sets: 3, minReps: 8, maxReps: 10, targetWeight: 50, restSec: 120 },
@@ -63,24 +64,16 @@ function MiniLineChart({ points, label, unit, stroke = '#34d399' }) {
       </div>
     );
   }
-
-  const w = 520;
-  const h = 120;
-  const pad = 16;
+  const w = 520, h = 120, pad = 16;
   const values = valid.map((p) => p.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || 1;
-
-  const coords = valid.map((p, i) => {
-    const x = pad + (i / (valid.length - 1)) * (w - pad * 2);
-    const y = h - pad - ((p.value - min) / span) * (h - pad * 2);
-    return { x, y, ...p };
-  });
-
-  const polyline = coords.map((c) => `${c.x},${c.y}`).join(' ');
-  const last = valid[valid.length - 1].value;
-  const first = valid[0].value;
+  const coords = valid.map((p, i) => ({
+    x: pad + (i / (valid.length - 1)) * (w - pad * 2),
+    y: h - pad - ((p.value - min) / span) * (h - pad * 2),
+    ...p,
+  }));
+  const last = valid[valid.length - 1].value, first = valid[0].value;
   const diff = Number((last - first).toFixed(1));
 
   return (
@@ -98,7 +91,7 @@ function MiniLineChart({ points, label, unit, stroke = '#34d399' }) {
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
-          points={polyline}
+          points={coords.map((c) => `${c.x},${c.y}`).join(' ')}
         />
         {coords.map((c, i) => (
           <circle key={i} cx={c.x} cy={c.y} r="3.5" fill={stroke} />
@@ -122,10 +115,16 @@ export default function App() {
 
   const [weightKg, setWeightKg] = useState('');
   const [waistCm, setWaistCm] = useState('');
-  const [goalMode, setGoalMode] = useState('recomp');
+  const [goalMode, setGoalMode] = useState('bulk');
 
-  const [newExName, setNewExName] = useState('');
-  const [newExWeight, setNewExWeight] = useState('30');
+  const [newEx, setNewEx] = useState({
+    name: '',
+    sets: '3',
+    minReps: '6',
+    maxReps: '8',
+    targetWeight: '30',
+    restSec: '120',
+  });
   const [selectedChartEx, setSelectedChartEx] = useState('a1');
   const [copiedReport, setCopiedReport] = useState(false);
   const [toast, setToast] = useState('');
@@ -227,22 +226,34 @@ export default function App() {
 
   function addExercise(e) {
     e.preventDefault();
-    if (!newExName.trim()) return;
+    if (!newEx.name.trim()) return;
+    const minReps = Math.max(1, Number(newEx.minReps) || 6);
+    const maxReps = Math.max(minReps, Number(newEx.maxReps) || minReps);
     const item = {
       id: `${planKey.toLowerCase()}_${Date.now()}`,
-      name: newExName.trim(),
-      sets: 3,
-      minReps: 8,
-      maxReps: 12,
-      targetWeight: Number(newExWeight) || 0,
-      restSec: 120,
+      name: newEx.name.trim(),
+      sets: Math.max(1, Number(newEx.sets) || 3),
+      minReps,
+      maxReps,
+      targetWeight: Number(newEx.targetWeight) || 0,
+      restSec: Math.max(15, Number(newEx.restSec) || 120),
     };
     setState((prev) => ({
       ...prev,
       plans: { ...prev.plans, [planKey]: [...prev.plans[planKey], item] },
     }));
-    setNewExName('');
+    setNewEx((prev) => ({ ...prev, name: '' }));
     notify('Dodano ćwiczenie');
+  }
+
+  function updateExercise(id, patch) {
+    setState((prev) => ({
+      ...prev,
+      plans: {
+        ...prev.plans,
+        [planKey]: prev.plans[planKey].map((ex) => (ex.id === id ? { ...ex, ...patch } : ex)),
+      },
+    }));
   }
 
   function removeExercise(id) {
@@ -299,7 +310,7 @@ export default function App() {
   }
 
   function restoreDefaultPlans() {
-    if (!window.confirm('Przywrócić domyślne plany A i B (6 ćwiczeń każdy)?')) return;
+    if (!window.confirm('Przywrócić domyślne plany A i B?')) return;
     setState((prev) => ({ ...prev, plans: DEFAULT_PLANS }));
     notify('Przywrócono plany A/B');
   }
@@ -309,7 +320,7 @@ export default function App() {
     const recentMeas = state.measurements.slice(0, 6);
     const plateaus = allExercises.filter((ex) => isPlateau(ex.id)).map((ex) => ex.name);
 
-    const lines = [
+    return [
       'Raport z aplikacji Projekt Progres (FBW 3x/tydz. — analiza dla Gemini):',
       `Data: ${new Date().toISOString().slice(0, 10)}`,
       `Liczba zapisanych treningów: ${state.sessions.length}`,
@@ -328,10 +339,7 @@ export default function App() {
               (s.entries || []).map((e) => `${e.name} ${e.weight}kg×${e.reps}`).join('; ')
           )
         : ['- brak danych']),
-      '',
-      'Pytania do analizy: 1) Czy tempo progresji jest OK? 2) Gdzie warto zrobić deload lub zmianę wariantu? 3) Jak skorygować kalorie/cel pod aktualny trend wagi i talii?',
-    ];
-    return lines.join('\n');
+    ].join('\n');
   }
 
   async function copyAiReport() {
@@ -401,7 +409,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Timer przerw */}
         <div className="flex items-center justify-between rounded-2xl bg-zinc-900/90 border border-zinc-800 px-4 py-3">
           <div className="flex items-center gap-3">
             <Timer className="w-5 h-5 text-emerald-400" />
@@ -430,7 +437,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Zakładki */}
         <nav className="grid grid-cols-4 gap-2 rounded-2xl bg-zinc-900 p-1.5 border border-zinc-800">
           {[
             { id: 'workout', label: 'Trening', icon: Dumbbell },
@@ -584,8 +590,8 @@ export default function App() {
                 onChange={(e) => setGoalMode(e.target.value)}
                 className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm"
               >
-                <option value="recomp">Rekompozycja</option>
                 <option value="bulk">Masa</option>
+                <option value="recomp">Rekompozycja</option>
                 <option value="cut">Redukcja</option>
               </select>
               <button type="submit" className="rounded-xl bg-emerald-500 text-zinc-950 font-semibold py-2.5 text-sm hover:bg-emerald-400">
@@ -683,41 +689,125 @@ export default function App() {
                 onClick={restoreDefaultPlans}
                 className="text-xs text-zinc-400 hover:text-zinc-200 underline"
               >
-                Przywróć 6 ćwiczeń
+                Przywróć domyślne
               </button>
             </div>
 
-            <form onSubmit={addExercise} className="flex gap-2">
+            <form onSubmit={addExercise} className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-4 space-y-3">
               <input
                 type="text"
                 placeholder="Nazwa ćwiczenia..."
-                value={newExName}
-                onChange={(e) => setNewExName(e.target.value)}
-                className="flex-1 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm"
+                value={newEx.name}
+                onChange={(e) => setNewEx((p) => ({ ...p, name: e.target.value }))}
+                className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm"
               />
-              <input
-                type="number"
-                step="0.5"
-                placeholder="kg"
-                value={newExWeight}
-                onChange={(e) => setNewExWeight(e.target.value)}
-                className="w-24 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm"
-              />
-              <button type="submit" className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 text-zinc-950 font-semibold px-4 text-sm">
-                <Plus className="w-4 h-4" /> Dodaj
-              </button>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <label className="text-[11px] text-zinc-400">
+                  Serie
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={newEx.sets}
+                    onChange={(e) => setNewEx((p) => ({ ...p, sets: e.target.value }))}
+                    className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-sm text-zinc-100"
+                  />
+                </label>
+                <label className="text-[11px] text-zinc-400">
+                  Min powt.
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    value={newEx.minReps}
+                    onChange={(e) => setNewEx((p) => ({ ...p, minReps: e.target.value }))}
+                    className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-sm text-zinc-100"
+                  />
+                </label>
+                <label className="text-[11px] text-zinc-400">
+                  Max powt.
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    value={newEx.maxReps}
+                    onChange={(e) => setNewEx((p) => ({ ...p, maxReps: e.target.value }))}
+                    className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-sm text-zinc-100"
+                  />
+                </label>
+                <label className="text-[11px] text-zinc-400">
+                  Baza kg
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={newEx.targetWeight}
+                    onChange={(e) => setNewEx((p) => ({ ...p, targetWeight: e.target.value }))}
+                    className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-sm text-zinc-100"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="self-end inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-500 text-zinc-950 font-semibold py-2 px-3 text-sm hover:bg-emerald-400"
+                >
+                  <Plus className="w-4 h-4" /> Dodaj
+                </button>
+              </div>
             </form>
 
             <div className="space-y-2">
               {exercises.map((ex) => (
-                <div key={ex.id} className="flex items-center justify-between rounded-xl bg-zinc-900/70 border border-zinc-800 px-4 py-3 text-sm">
-                  <div>
-                    <div className="font-medium">{ex.name}</div>
-                    <div className="text-xs text-zinc-400">{ex.sets}×{ex.minReps}-{ex.maxReps} • baza {ex.targetWeight} kg</div>
+                <div key={ex.id} className="rounded-xl bg-zinc-900/70 border border-zinc-800 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-medium text-sm">{ex.name}</div>
+                    <button type="button" onClick={() => removeExercise(ex.id)} className="text-zinc-500 hover:text-rose-400 p-1">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
-                  <button type="button" onClick={() => removeExercise(ex.id)} className="text-zinc-500 hover:text-rose-400 p-1">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="grid grid-cols-4 gap-2">
+                    <label className="text-[11px] text-zinc-400">
+                      Serie
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        value={ex.sets}
+                        onChange={(e) => updateExercise(ex.id, { sets: Math.max(1, Number(e.target.value) || 1) })}
+                        className="mt-1 w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-xs text-zinc-100"
+                      />
+                    </label>
+                    <label className="text-[11px] text-zinc-400">
+                      Min
+                      <input
+                        type="number"
+                        min="1"
+                        max="50"
+                        value={ex.minReps}
+                        onChange={(e) => updateExercise(ex.id, { minReps: Math.max(1, Number(e.target.value) || 1) })}
+                        className="mt-1 w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-xs text-zinc-100"
+                      />
+                    </label>
+                    <label className="text-[11px] text-zinc-400">
+                      Max
+                      <input
+                        type="number"
+                        min="1"
+                        max="50"
+                        value={ex.maxReps}
+                        onChange={(e) => updateExercise(ex.id, { maxReps: Math.max(ex.minReps, Number(e.target.value) || ex.minReps) })}
+                        className="mt-1 w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-xs text-zinc-100"
+                      />
+                    </label>
+                    <label className="text-[11px] text-zinc-400">
+                      Baza kg
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={ex.targetWeight}
+                        onChange={(e) => updateExercise(ex.id, { targetWeight: Number(e.target.value) || 0 })}
+                        className="mt-1 w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-xs text-zinc-100"
+                      />
+                    </label>
+                  </div>
                 </div>
               ))}
             </div>

@@ -291,7 +291,32 @@ export default function App() {
     }
     return map;
   }, [state.sessions]);
+const refreshFromCloud = async () => {
+    if (!supabase || !user) return;
+    setCloudStatus('synchronizowanie...');
+    const { data, error } = await supabase
+      .from('user_fbw_state')
+      .select('state')
+      .eq('user_id', user.id)
+      .maybeSingle();
 
+    if (error) {
+      setCloudStatus('błąd chmury');
+      return;
+    }
+
+    skipNextCloudSave.current = true;
+    if (data?.state && Object.keys(data.state).length > 0) {
+      const normalized = normalizeState(data.state);
+      setState(normalized);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      } catch {}
+      setCloudStatus('zsynchronizowano');
+    } else {
+      setCloudStatus('brak danych w chmurze');
+    }
+  };
   function getSuggestion(ex) {
     const prev = lastByExercise[ex.id];
     if (!prev) return { weight: ex.targetWeight, note: 'Start bazowy' };
@@ -583,6 +608,15 @@ export default function App() {
               {copiedReport ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedReport ? 'Skopiowano' : 'Raport dla Gemini'}
             </button>
+            <button
+    type="button"
+    onClick={refreshFromCloud}
+    className="flex items-center gap-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 px-3 py-2 text-xs font-medium"
+    title="Pobierz najnowsze dane z chmury"
+  >
+    <RotateCcw className="w-3.5 h-3.5" />
+    Odśwież
+  </button>
             <button onClick={exportJson} className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-800">
               <Download className="w-3.5 h-3.5" /> Eksport
             </button>

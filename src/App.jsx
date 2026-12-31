@@ -32,11 +32,11 @@ const DEFAULT_PLANS = {
     { id: 'a4b', name: '[SS1 B] Wznosy hantli bokiem (2011, RIR 1)', sets: 3, minReps: 12, maxReps: 15, targetWeight: 8, restSec: 70 },
     { id: 'a5a', name: '[SS2 A] Triceps hantle (2010)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 9, restSec: 0 },
     { id: 'a5b', name: '[SS2 B] Biceps hantle (2011, RIR 1)', sets: 3, minReps: 10, maxReps: 12, targetWeight: 12, restSec: 60 },
-    { id: 'a6', name: 'Brzuch — Kura Workout (opcjonalnie)', sets: 1, minReps: 1, maxReps: 1, targetWeight: 0, restSec: 0 },
+    { id: 'a6', name: 'Brzuch — Kura Workout', sets: 1, minReps: 1, maxReps: 1, targetWeight: 0, restSec: 0 },
   ],
   B: [
     { id: 'b1', name: 'Przysiad bułgarski — hantle (2010, RIR 1-2)', sets: 3, minReps: 8, maxReps: 10, targetWeight: 7, restSec: 90 },
-    { id: 'b2', name: 'Podciąganie nachwytem (2110, RIR 1-2)', sets: 3, minReps: 1, maxReps: 15, targetWeight: 9, restSec: 120 },
+    { id: 'b2', name: 'Podciąganie nachwytem (2110, RIR 1-2)', sets: 3, minReps: 1, maxReps: 15, targetWeight: 0, restSec: 120 },
     { id: 'b3', name: 'Wyciskanie żołnierskie hantlami / OHP (2010)', sets: 3, minReps: 6, maxReps: 8, targetWeight: 16, restSec: 120 },
     { id: 'b4', name: 'Maszyna na klatkę — Incline (2010, RIR 1-2)', sets: 3, minReps: 8, maxReps: 10, targetWeight: 45, restSec: 120 },
     { id: 'b5a', name: '[SS1 A] Face Pull (brama, 2111)', sets: 3, minReps: 12, maxReps: 15, targetWeight: 14, restSec: 0 },

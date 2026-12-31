@@ -131,8 +131,11 @@ export default function App() {
   const [draftReps, setDraftReps] = useState({});
   const [doneMap, setDoneMap] = useState({});
 
-  const [timerSec, setTimerSec] = useState(120);
+const [timerEndAt, setTimerEndAt] = useState(null);
+  const [timerPausedSec, setTimerPausedSec] = useState(120);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [timerSec, setTimerSec] = useState(120);
+  const timerDoneBeepedRef = useRef(false);
 
   const [weightKg, setWeightKg] = useState('');
   const [waistCm, setWaistCm] = useState('');
@@ -232,19 +235,63 @@ export default function App() {
     return () => clearTimeout(handle);
   }, [state, user]);
 
+  const playTimerAlert = () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([200, 100, 200]);
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => {
+        osc.stop();
+        ctx.close().catch(() => {});
+      }, 280);
+    } catch {}
+  };
+
   useEffect(() => {
-    if (!timerRunning) return;
-    const id = setInterval(() => {
-      setTimerSec((s) => {
-        if (s <= 1) {
-          setTimerRunning(false);
-          return 0;
+    const syncTimer = () => {
+      if (!timerRunning || !timerEndAt) {
+        setTimerSec(timerPausedSec);
+        return;
+      }
+      const left = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+      setTimerSec(left);
+      if (left <= 0) {
+        setTimerRunning(false);
+        setTimerEndAt(null);
+        setTimerPausedSec(0);
+        if (!timerDoneBeepedRef.current) {
+          timerDoneBeepedRef.current = true;
+          playTimerAlert();
+          notify('Koniec przerwy!');
         }
-        return s - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [timerRunning]);
+      }
+    };
+
+    syncTimer();
+    if (!timerRunning) return;
+
+    const id = setInterval(syncTimer, 250);
+    const onVis = () => syncTimer();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onVis);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', onVis);
+    };
+  }, [timerRunning, timerEndAt, timerPausedSec]);
 
   function notify(msg) {
     setToast(msg);
@@ -341,16 +388,20 @@ export default function App() {
     notify('Przywrócono plany A/B');
   };
 
-  function getSuggestion(ex) {
+function getSuggestion(ex) {
     const prev = lastByExercise[ex.id];
-    if (!prev) return { weight: ex.targetWeight, note: 'Start bazowy' };
+    const baseWeight = prev ? prev.weight : ex.targetWeight;
+    const baseReps = prev ? prev.reps : ex.minReps;
+    if (!prev) return { baseWeight, baseReps, note: 'Start bazowy' };
     if (prev.reps >= ex.maxReps) {
+      const nextWeight = Number((prev.weight + 2.5).toFixed(1));
       return {
-        weight: Number((prev.weight + 2.5).toFixed(1)),
-        note: `Progres: było ${prev.reps} powt. → +2.5 kg`,
+        baseWeight,
+        baseReps,
+        note: `Progres: było ${prev.reps} powt. → rozważ ${nextWeight} kg`,
       };
     }
-    return { weight: prev.weight, note: `Cel: dobić do ${ex.maxReps} powt.` };
+    return { baseWeight, baseReps, note: `Cel: dobić do ${ex.maxReps} powt.` };
   }
 
   function isPlateau(exId) {
@@ -362,8 +413,12 @@ export default function App() {
     return hist.every((h) => h.weight === hist[0].weight && h.reps <= hist[0].reps);
   }
 
-  function startRest(seconds) {
-    setTimerSec(seconds || 120);
+function startRest(seconds) {
+    const sec = seconds || 120;
+    timerDoneBeepedRef.current = false;
+    setTimerPausedSec(sec);
+    setTimerSec(sec);
+    setTimerEndAt(Date.now() + sec * 1000);
     setTimerRunning(true);
   }
 
@@ -372,10 +427,10 @@ export default function App() {
     const entries = exercises.map((ex) => {
       const sug = getSuggestion(ex);
       const weight = Number(
-        draftWeight[ex.id] !== '' && draftWeight[ex.id] !== undefined ? draftWeight[ex.id] : sug.weight
+        draftWeight[ex.id] !== '' && draftWeight[ex.id] !== undefined ? draftWeight[ex.id] : sug.baseWeight
       );
       const reps = Number(
-        draftReps[ex.id] !== '' && draftReps[ex.id] !== undefined ? draftReps[ex.id] : ex.minReps
+        draftReps[ex.id] !== '' && draftReps[ex.id] !== undefined ? draftReps[ex.id] : sug.baseReps
       );
       return { id: ex.id, name: ex.name, weight, reps };
     });
@@ -392,6 +447,9 @@ export default function App() {
     setDraftReps({});
     setDoneMap({});
     setTimerRunning(false);
+    setTimerEndAt(null);
+    setTimerPausedSec(120);
+    setTimerSec(120);
     notify(`Zapisano trening Plan ${planKey}`);
   }
 
@@ -687,7 +745,22 @@ export default function App() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setTimerRunning((r) => !r)}
+              onClick={() => {
+                if (timerRunning) {
+                  const left = timerEndAt ? Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000)) : timerSec;
+                  setTimerPausedSec(left);
+                  setTimerSec(left);
+                  setTimerEndAt(null);
+                  setTimerRunning(false);
+                } else {
+                  const base = timerSec > 0 ? timerSec : 120;
+                  timerDoneBeepedRef.current = false;
+                  setTimerPausedSec(base);
+                  setTimerSec(base);
+                  setTimerEndAt(Date.now() + base * 1000);
+                  setTimerRunning(true);
+                }
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 text-zinc-950 font-semibold px-3.5 py-2 text-xs hover:bg-emerald-400"
             >
               {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -695,14 +768,19 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => { setTimerRunning(false); setTimerSec(120); }}
+              onClick={() => {
+                timerDoneBeepedRef.current = false;
+                setTimerRunning(false);
+                setTimerEndAt(null);
+                setTimerPausedSec(120);
+                setTimerSec(120);
+              }}
               className="rounded-xl bg-zinc-800 p-2 text-zinc-300 hover:bg-zinc-700"
               title="Reset 2:00"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
           </div>
-        </div>
 
         <nav className="grid grid-cols-4 gap-2 rounded-2xl bg-zinc-900 p-1.5 border border-zinc-800">
           {[
@@ -800,7 +878,7 @@ export default function App() {
                         <input
                           type="number"
                           step="0.5"
-                          placeholder={String(sug.weight)}
+                          placeholder={String(sug.baseWeight)}
                           value={draftWeight[ex.id] ?? ''}
                           onChange={(e) => setDraftWeight((p) => ({ ...p, [ex.id]: e.target.value }))}
                           className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 outline-none"
@@ -812,7 +890,7 @@ export default function App() {
                           type="number"
                           min="1"
                           max="40"
-                          placeholder={String(ex.minReps)}
+                          placeholder={String(sug.baseReps)}
                           onChange={(e) => setDraftReps((p) => ({ ...p, [ex.id]: e.target.value }))}
                       className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 outline-none"
                     />

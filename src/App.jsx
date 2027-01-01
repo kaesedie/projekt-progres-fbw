@@ -781,6 +781,7 @@ function startRest(seconds) {
               <RotateCcw className="w-4 h-4" />
             </button>
           </div>
+          </div>
 
         <nav className="grid grid-cols-4 gap-2 rounded-2xl bg-zinc-900 p-1.5 border border-zinc-800">
           {[
@@ -891,6 +892,7 @@ function startRest(seconds) {
                           min="1"
                           max="40"
                           placeholder={String(sug.baseReps)}
+                          value={draftReps[ex.id] ?? ''}
                           onChange={(e) => setDraftReps((p) => ({ ...p, [ex.id]: e.target.value }))}
                       className="mt-1 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 outline-none"
                     />
